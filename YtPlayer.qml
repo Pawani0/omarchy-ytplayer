@@ -11,7 +11,7 @@ BarWidget {
 
   readonly property string backendPath: Qt.resolvedUrl("backend/player.py").toString().replace("file://", "")
   readonly property string apiBase: "http://127.0.0.1:8766"
-  readonly property var skins: ["vinyl", "cover", "terminal"]
+  readonly property var skins: ["vinyl", "pill", "cassette", "island", "terminal", "glass", "orbit", "edge"]
 
   // Guarded: the shell instantiates a widget bare before it hands over the bar.
   readonly property color fg: bar ? bar.foreground : Commons.Color.foreground
@@ -73,7 +73,7 @@ BarWidget {
       root.up = true; root.starting = false
       root.title = String(s.title); root.artist = String(s.artist); root.vid = String(s.id)
       root.pos = Number(s.pos); root.dur = Number(s.dur); root.paused = !!s.pause
-      root.skin = String(s.cardSkin)
+      root.skin = String(s.skin)
     })
   }
 
@@ -83,9 +83,22 @@ BarWidget {
   function nextSkin() {
     var s = skins[(skins.indexOf(skin) + 1) % skins.length]
     skin = s
-    api("/api/skin?ui=card&name=" + s, true, null)
+    api("/api/skin?name=" + s, true, null)
   }
   function quitPlayer() { api("/api/quit", true, null); up = false; close() }
+
+  function skinComponent(n) {
+    switch (n) {
+    case "pill": return pillSkin
+    case "cassette": return cassetteSkin
+    case "island": return islandSkin
+    case "terminal": return terminalSkin
+    case "glass": return glassSkin
+    case "orbit": return orbitSkin
+    case "edge": return edgeSkin
+    default: return vinylSkin
+    }
+  }
 
   function fmt(s) {
     s = Math.max(0, Math.floor(s))
@@ -133,7 +146,15 @@ BarWidget {
   }
 
   // ---- the card -----------------------------------------------------------
+  component Art: Rectangle {
+    radius: Style.spacing.labelGap
+    color: Style.normalFillFor(root.fg, Commons.Color.accent)
+    clip: true
+    SizedImage { anchors.fill: parent; crop: true; cache: false; url: root.artUrl; visible: String(url) !== "" }
+  }
+
   component Titles: Column {
+    property int align: Text.AlignHCenter
     spacing: Style.space(2)
     width: parent ? parent.width : 0
     Text {
@@ -145,7 +166,7 @@ BarWidget {
       font.pixelSize: Style.font.subtitle
       font.bold: true
       elide: Text.ElideRight
-      horizontalAlignment: Text.AlignHCenter
+      horizontalAlignment: parent.align
     }
     Text {
       width: parent.width
@@ -156,7 +177,7 @@ BarWidget {
       font.family: root.fontFam
       font.pixelSize: Style.font.bodySmall
       elide: Text.ElideRight
-      horizontalAlignment: Text.AlignHCenter
+      horizontalAlignment: parent.align
     }
   }
 
@@ -187,7 +208,7 @@ BarWidget {
 
       Loader {
         width: parent.width
-        sourceComponent: root.skin === "cover" ? coverSkin : root.skin === "terminal" ? terminalSkin : vinylSkin
+        sourceComponent: root.skinComponent(root.skin)
       }
 
       Column {
@@ -316,7 +337,7 @@ BarWidget {
   }
 
   Component {
-    id: coverSkin
+    id: glassSkin
     Column {
       spacing: Style.space(8)
       Item {
@@ -365,6 +386,130 @@ BarWidget {
           text: "━".repeat(root.termFilled) + "─".repeat(root.termCells - root.termFilled)
           color: Commons.Color.accent; font.family: "monospace"; font.pixelSize: Style.font.body
         }
+      }
+    }
+  }
+
+  Component {
+    id: pillSkin
+    Row {
+      width: parent ? parent.width : 0
+      height: Style.space(56)
+      spacing: Style.space(10)
+      Art { width: parent.height; height: width }
+      Titles { width: parent.width - Style.space(66); align: Text.AlignLeft; anchors.verticalCenter: parent.verticalCenter }
+    }
+  }
+
+  Component {
+    id: cassetteSkin
+    Rectangle {
+      width: parent ? parent.width : 0
+      height: Style.space(132)
+      radius: Style.space(10)
+      color: "#2f7078"
+      border.color: "#1d4a50"
+      border.width: 2
+      Rectangle {
+        id: label
+        x: Style.space(12); y: Style.space(12)
+        width: parent.width - Style.space(24); height: Style.space(40)
+        radius: Style.space(5); color: "#f3efe4"
+        Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: Style.space(3); color: "#e4572e" }
+        Text {
+          anchors.fill: parent; anchors.margins: Style.space(8)
+          textFormat: Text.PlainText; elide: Text.ElideRight; verticalAlignment: Text.AlignVCenter
+          text: root.title || strings.t("nothing")
+          color: "#2a2a2a"; font.family: "cursive"; font.pixelSize: Style.font.subtitle
+        }
+      }
+      Rectangle {
+        x: Style.space(12); y: Style.space(62)
+        width: parent.width - Style.space(24); height: Style.space(50)
+        radius: height / 2; color: "#10262e"; border.color: "#1d4a50"; border.width: 2
+        Repeater {
+          model: 2
+          Item {
+            id: reel
+            x: index === 0 ? Style.space(14) : parent.width - width - Style.space(14)
+            anchors.verticalCenter: parent.verticalCenter
+            width: Style.space(34); height: width
+            Rectangle { anchors.fill: parent; radius: width / 2; color: "transparent"; border.color: "#eef0f6"; border.width: 2 }
+            Repeater {
+              model: 3
+              Rectangle { anchors.centerIn: parent; width: parent.width - Style.space(6); height: Style.space(3); rotation: index * 60; color: "#eef0f6" }
+            }
+            RotationAnimator on rotation { from: 0; to: 360; duration: 3000; loops: Animation.Infinite; running: root.animating }
+          }
+        }
+        Text {
+          anchors.centerIn: parent
+          textFormat: Text.PlainText
+          text: root.fmt(root.pos) + " / " + root.fmt(root.dur)
+          color: "#ffd166"; font.family: "monospace"; font.pixelSize: Style.font.bodySmall
+        }
+      }
+    }
+  }
+
+  Component {
+    id: islandSkin
+    Rectangle {
+      width: parent ? parent.width : 0
+      height: Style.space(84)
+      radius: Style.space(24)
+      color: "black"
+      border.color: Qt.rgba(1, 1, 1, 0.14)
+      border.width: 1
+      Row {
+        anchors.fill: parent
+        anchors.margins: Style.space(14)
+        spacing: Style.space(12)
+        Art { width: parent.height; height: width; radius: Style.space(12) }
+        Titles { width: parent.width - parent.height - Style.space(12); align: Text.AlignLeft; anchors.verticalCenter: parent.verticalCenter }
+      }
+    }
+  }
+
+  Component {
+    id: orbitSkin
+    Item {
+      width: parent ? parent.width : 0
+      height: Style.space(184)
+      Canvas {
+        id: ring
+        anchors.centerIn: parent
+        width: Style.space(170); height: width
+        property real p: root.dur > 0 ? Math.min(1, root.pos / root.dur) : 0
+        onPChanged: requestPaint()
+        onPaint: {
+          var ctx = getContext("2d")
+          ctx.reset()
+          ctx.lineWidth = 6
+          ctx.strokeStyle = "rgba(255,255,255,0.18)"
+          ctx.beginPath(); ctx.arc(width / 2, height / 2, width / 2 - 6, 0, Math.PI * 2); ctx.stroke()
+          ctx.strokeStyle = String(Commons.Color.accent)
+          ctx.beginPath(); ctx.arc(width / 2, height / 2, width / 2 - 6, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * p); ctx.stroke()
+        }
+      }
+      Art { anchors.centerIn: parent; width: Style.space(116); height: width; radius: width / 2 }
+    }
+  }
+
+  Component {
+    id: edgeSkin
+    Rectangle {
+      width: parent ? parent.width : 0
+      height: Style.space(64)
+      radius: Style.space(8)
+      color: Style.normalFillFor(root.fg, Commons.Color.accent)
+      Rectangle { width: Style.space(4); height: parent.height; radius: Style.space(2); color: Commons.Color.accent }
+      Row {
+        anchors.fill: parent
+        anchors.leftMargin: Style.space(14); anchors.rightMargin: Style.space(8); anchors.topMargin: Style.space(8); anchors.bottomMargin: Style.space(8)
+        spacing: Style.space(10)
+        Art { width: parent.height; height: width; radius: Style.space(6) }
+        Titles { width: parent.width - parent.height - Style.space(10); align: Text.AlignLeft; anchors.verticalCenter: parent.verticalCenter }
       }
     }
   }

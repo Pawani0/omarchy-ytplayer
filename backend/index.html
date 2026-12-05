@@ -6,7 +6,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 button:focus-visible{outline:2px solid #ffd166;outline-offset:2px}
 svg{width:1em;height:1em}
 .i-play{display:none}.paused .i-play{display:block}.paused .i-pause{display:none}
-.skin{cursor:grab;display:none;width:100vw;height:100vh;box-sizing:border-box;position:relative;overflow:hidden}
+.skin{display:none;position:absolute;left:50%;top:50%;box-sizing:border-box;overflow:hidden}  /* each style has a design size; fit() scales it to fill the tile */
 .skin.on{display:flex}
 .art{background:#2a3340 center/cover no-repeat}
 .t{font-weight:700;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -188,18 +188,27 @@ $$('[data-ic]').forEach(e => e.innerHTML = IC[e.dataset.ic]);
 $$('[data-eq]').forEach(e => { for (let i = 0; i < +e.dataset.eq; i++) e.insertAdjacentHTML('beforeend', `<i style="animation-delay:${(-i*.23).toFixed(2)}s;animation-duration:${(.6+(i*37%5)*.14).toFixed(2)}s"></i>`); });
 $$('[data-wave]').forEach(e => { for (let i = 0; i < 40; i++) e.insertAdjacentHTML('beforeend', `<i style="height:${8+Math.round(Math.abs(Math.sin(i*.7)*Math.cos(i*.23))*22)+(i%5)*2}px"></i>`); });
 
-let st = {}, skin = null;
+let st = {}, skin = null, skinHold = 0;
 const fmt = s => Math.floor(s/60) + ':' + String(Math.floor(s%60)).padStart(2,'0');
 const api = p => fetch(p, {method:'POST'}).catch(() => {});
 
+const SIZE = {vinyl:[230,310], pill:[360,76], cassette:[320,212], island:[350,150], terminal:[330,210], glass:[290,340], orbit:[290,310], edge:[300,84]};
+function fit() {  // the window is a tile of any size: scale the current style up or down to fit it
+  const el = skin && document.getElementById(skin); if (!el) return;
+  const [w, h] = SIZE[skin], s = Math.min(innerWidth / w, innerHeight / h);
+  el.style.width = w + 'px'; el.style.height = h + 'px';
+  el.style.transform = `translate(-50%,-50%) scale(${s})`;
+}
+addEventListener('resize', fit);
 function setSkin(n, save) {
-  skin = n; document.body.dataset.skin = n;
+  skin = n; if (save) skinHold = Date.now() + 2000;  // don't let an in-flight poll undo a pick document.body.dataset.skin = n;
   $$('.skin').forEach(s => s.classList.toggle('on', s.id === n));
   document.documentElement.style.background = getComputedStyle(document.getElementById(n)).backgroundColor;
+  fit();
   if (save) api('/api/skin?name=' + n);
 }
 function render() {
-  if (!skin && st.skin) setSkin(st.skin, false);
+  if (st.skin && st.skin !== skin && Date.now() > skinHold) setSkin(st.skin, false);  // follow a style picked in the bar card
   document.body.classList.toggle('paused', st.pause);
   const p = st.dur ? 100 * st.pos / st.dur : 0;
   const art = st.id ? `url(https://i.ytimg.com/vi/${st.id}/mqdefault.jpg)` : 'none';
@@ -228,12 +237,8 @@ document.addEventListener('click', e => {
   if (s.dataset.seek === 'ring') f = ((Math.atan2(e.clientY - r.top - r.height/2, e.clientX - r.left - r.width/2) + Math.PI/2) / (2*Math.PI) + 1) % 1;
   api('/api/cmd?c=seek&v=' + Math.max(0, Math.min(100, f * 100))).then(poll);
 });
-// no browser context menu; drag anywhere that is not a control to move the window
+// no browser context menu
 document.addEventListener('contextmenu', e => e.preventDefault());
-let dragging = false;
-document.addEventListener('mousedown', e => { if (e.button === 0 && !e.target.closest('button,[data-seek],input')) { dragging = true; api('/api/drag?s=start'); } });
-const endDrag = () => { if (dragging) { dragging = false; api('/api/drag?s=stop'); } };
-addEventListener('mouseup', endDrag); addEventListener('blur', endDrag);
 document.addEventListener('keydown', e => {
   if (e.target === qi) { if (e.key === 'Escape') qf.hidden = true; return; }
   if (e.key === '/') { e.preventDefault(); return openQ(); }

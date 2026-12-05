@@ -3,11 +3,12 @@
 An ad-free YouTube music player with two faces that share one player, so they always agree:
 
 - **A bar widget.** Click the music note on the bar and a themed card drops down: search a song or paste a playlist
-  link, skip, seek, play "related songs" (YouTube's autoplay mix), pick a style (vinyl, cover, terminal).
-- **A floating widget app ("YT Player" in your app menu).** A small always-on-top window you can drag anywhere,
-  with eight looks (vinyl, pill, cassette, island, terminal, glass card, orbit, edge tab).
+  link, skip, seek, play "related songs" (YouTube's autoplay mix), pick a style.
+- **An app window ("YT Player" in your app menu).** A normal tiled window; the look scales to fill the tile.
+  Eight shared styles (vinyl, pill, cassette, island, terminal, glass, orbit, edge): changing the style in the
+  card or the app changes it in both.
 
-Pause in one and the other pauses; change the song in one and the other follows. Hide the floating widget or
+Pause in one and the other pauses; change the song in one and the other follows. Hide the app window or
 close the card and the music keeps playing. Quit (power button) stops everything.
 
 ## Install
@@ -21,10 +22,9 @@ That adds the bar widget. The first time the plugin loads it also writes an app-
 
 ## Use
 - **Bar icon:** left click opens/closes the card, middle click plays/pauses, right click skips.
-- **Card:** type and press Enter to search or load a link. Buttons: previous, play/pause, next, open the floating
-  widget, related songs, change style, quit.
-- **Floating widget:** open it from the app menu (click again to hide it; the music keeps playing). Drag any empty
-  part to move it. Keys: `/` search, `r` related songs, `s` or `1`-`8` change style, space play/pause, `n`/`b` next/back.
+- **Card:** type and press Enter to search or load a link. Buttons: previous, play/pause, next, open the app
+  window, related songs, change style, quit.
+- **App window:** open it from the app menu (click again to hide it; the music keeps playing). Keys: `/` search, `r` related songs, `s` or `1`-`8` change style, space play/pause, `n`/`b` next/back.
   Hover for its buttons.
 - **Shortcut (optional)**, in `~/.config/hypr/bindings.lua`:
   `o.bind("SUPER + ALT + M", "Music search", "omarchy-shell rishabhpawani.ytplayer search")`
@@ -32,7 +32,7 @@ That adds the bar widget. The first time the plugin loads it also writes an app-
 
 ## How it works
 `backend/player.py` is one small local process (127.0.0.1:8766) started on first use. It drives mpv, resolves tracks
-with yt-dlp a few ahead of time so skipping is instant, serves the floating widget (`backend/index.html`), and manages
+with yt-dlp a few ahead of time so skipping is instant, serves the app window (`backend/index.html`), and manages
 its window. `YtPlayer.qml` is the bar card. Both talk to that process, which is why they stay in sync. It remembers
 your last song, styles and the widget's position (`~/.config/ytplayer/config.json`) and resumes next time.
 Cover art loads from `i.ytimg.com`; nothing else touches the network except yt-dlp talking to YouTube.
