@@ -14,7 +14,7 @@ close the card and the music keeps playing. Quit (power button) stops everything
 ## Install
 Needs Hyprland 0.57+ (Omarchy), `mpv`, `yt-dlp`, `chromium`, `python3` and `node` (yt-dlp uses it to unlock streams).
 
-    omarchy plugin add <this-repo-git-url> --enable
+    omarchy plugin add https://github.com/Pawani0/omarchy-ytplayer.git --enable
 
 That adds the bar widget. The first time the plugin loads it also writes an app-menu entry and icon
 (`~/.local/share/applications/ytplayer.desktop`), so "YT Player" shows up in your launcher. Pin it to the dock with
