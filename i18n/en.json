@@ -1,0 +1,10 @@
+{
+  "tooltip.idle": "YT Player",
+  "tooltip.hint": "Click for the player, middle click pauses, right click skips",
+  "search.placeholder": "Search a song or paste a link",
+  "nothing": "Nothing playing yet",
+  "starting": "Starting the player…",
+  "style": "Change style",
+  "radio": "Play related songs",
+  "quit": "Quit and stop the music"
+}

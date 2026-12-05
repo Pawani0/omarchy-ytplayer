@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "id": "rishabhpawani.ytplayer",
+  "name": "YT Player",
+  "version": "1.0.0",
+  "author": "rishabhpawani",
+  "description": "Ad-free YouTube music player card for the bar: search, related songs, three styles",
+  "kinds": ["bar-widget"],
+  "entryPoints": { "barWidget": "YtPlayer.qml" },
+  "barWidget": {
+    "displayName": "YT Player",
+    "description": "Ad-free YouTube music player card for the bar",
+    "category": "Media",
+    "allowMultiple": false
+  }
+}
