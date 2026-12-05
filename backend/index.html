@@ -239,6 +239,11 @@ document.addEventListener('click', e => {
 });
 // no browser context menu
 document.addEventListener('contextmenu', e => e.preventDefault());
+// drag anywhere that is not a control to move the window
+let dragging = false;
+document.addEventListener('mousedown', e => { if (e.button === 0 && !e.target.closest('button,[data-seek],input')) { dragging = true; api('/api/drag?s=start'); } });
+const endDrag = () => { if (dragging) { dragging = false; api('/api/drag?s=stop'); } };
+addEventListener('mouseup', endDrag); addEventListener('blur', endDrag);
 document.addEventListener('keydown', e => {
   if (e.target === qi) { if (e.key === 'Escape') qf.hidden = true; return; }
   if (e.key === '/') { e.preventDefault(); return openQ(); }

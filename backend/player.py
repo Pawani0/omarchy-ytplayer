@@ -177,7 +177,7 @@ def place():
     w, h = SIZES[cfg["skin"]]
     m = next((m for m in json.loads(hypr("monitors", "-j")) if m.get("focused")), None) or {"x": 0, "y": 0, "width": 1920, "height": 1080, "scale": 1}
     dsp("float", action='"enable"'); resize(cfg["skin"])
-    dsp("move", x=m["x"] + int(m["width"] / m["scale"]) - w - 24, y=m["y"] + int(m["height"] / m["scale"]) - h - 24, exact="true")
+    dsp("move", x=cfg.get("x", m["x"] + int(m["width"] / m["scale"]) - w - 24), y=cfg.get("y", m["y"] + int(m["height"] / m["scale"]) - h - 24), exact="true")
     dsp("pin"); dsp("set_prop", prop='"border_size"', value=0)
 
 def client():
@@ -222,6 +222,38 @@ def search_window():
 def dsp_focus():
     hypr("dispatch", f"hl.dsp.focus({{ {WIN} }})")
 
+def hsock(cmd):
+    """One-shot Hyprland IPC (no process spawn: dragging needs ~60 calls/s)."""
+    s = socket.socket(socket.AF_UNIX); s.settimeout(1)
+    s.connect(f'{os.environ["XDG_RUNTIME_DIR"]}/hypr/{os.environ["HYPRLAND_INSTANCE_SIGNATURE"]}/.socket.sock')
+    s.sendall(cmd.encode()); out = b""
+    while (b := s.recv(65536)): out += b
+    s.close(); return out.decode()
+
+drag = {"on": False}
+
+def drag_loop():
+    t = time.time()
+    while drag["on"] and time.time() - t < 60:  # 60s cap if the mouse-up never arrives
+        try:
+            c = json.loads(hsock("j/cursorpos"))
+            drag["x"], drag["y"] = drag["wx"] + c["x"] - drag["cx"], drag["wy"] + c["y"] - drag["cy"]
+            hsock(f'dispatch hl.dsp.window.move({{ x = {drag["x"]}, y = {drag["y"]}, exact = true, {WIN} }})')
+        except (OSError, ValueError, KeyError):
+            pass
+        time.sleep(.012)
+
+def drag_start():
+    c, w = json.loads(hsock("j/cursorpos")), client()
+    if not w or drag["on"]: return
+    drag.update(on=True, cx=c["x"], cy=c["y"], wx=w["at"][0], wy=w["at"][1], x=w["at"][0], y=w["at"][1])
+    threading.Thread(target=drag_loop, daemon=True).start()
+
+def drag_stop():
+    if drag["on"]:
+        drag["on"] = False; cfg["x"], cfg["y"] = drag["x"], drag["y"]; save_cfg()
+
+
 class H(BaseHTTPRequestHandler):
     def log_message(self, *a): pass
     def send(self, body, ctype="application/json"):
@@ -248,6 +280,7 @@ class H(BaseHTTPRequestHandler):
             elif a == "show": show()
             elif a == "hide": hide()
             elif a == "search": threading.Thread(target=search_window, daemon=True).start()
+        elif u.path == "/api/drag": drag_start() if q_.get("s") == "start" else drag_stop()
         elif u.path == "/api/hide": hide()
         elif u.path == "/api/quit": os.kill(os.getpid(), signal.SIGTERM)
         elif u.path == "/api/skin":
