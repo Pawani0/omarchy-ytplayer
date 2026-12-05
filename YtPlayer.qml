@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Effects
 import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
@@ -149,8 +150,16 @@ BarWidget {
   component Art: Rectangle {
     radius: Style.spacing.labelGap
     color: Style.normalFillFor(root.fg, Commons.Color.accent)
-    clip: true
-    SizedImage { anchors.fill: parent; crop: true; cache: false; url: root.artUrl; visible: String(url) !== "" }
+    SizedImage { id: artPic; anchors.fill: parent; crop: true; cache: false; url: root.artUrl; visible: false; layer.enabled: true }
+    // clip:true ignores rounded corners, so mask the picture to the radius instead
+    Item {
+      id: artMask; anchors.fill: parent; visible: false; layer.enabled: true
+      Rectangle { anchors.fill: parent; radius: parent.parent.radius; color: "black" }
+    }
+    MultiEffect {
+      anchors.fill: parent; source: artPic; visible: String(root.artUrl) !== ""
+      maskEnabled: true; maskSource: artMask; maskThresholdMin: 0.5; maskSpreadAtMin: 1.0
+    }
   }
 
   component Titles: Column {
