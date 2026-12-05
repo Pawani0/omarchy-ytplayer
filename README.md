@@ -1,29 +1,41 @@
-# YT Player for the Omarchy bar
+# YT Player for Omarchy
 
-An ad-free YouTube music player card for the Omarchy shell. Click the music-note on the bar and a themed card
-drops down: search a song or paste a playlist link, skip, seek, play "related songs" (YouTube's autoplay mix),
-and pick one of three styles (vinyl, cover, terminal). Close the card and the music keeps playing.
+An ad-free YouTube music player with two faces that share one player, so they always agree:
+
+- **A bar widget.** Click the music note on the bar and a themed card drops down: search a song or paste a playlist
+  link, skip, seek, play "related songs" (YouTube's autoplay mix), pick a style (vinyl, cover, terminal).
+- **A floating widget app ("YT Player" in your app menu).** A small always-on-top window you can drag anywhere,
+  with eight looks (vinyl, pill, cassette, island, terminal, glass card, orbit, edge tab).
+
+Pause in one and the other pauses; change the song in one and the other follows. Hide the floating widget or
+close the card and the music keeps playing. Quit (power button) stops everything.
 
 ## Install
-Needs `mpv`, `yt-dlp`, `python3` and `node` (yt-dlp uses it to unlock streams).
+Needs Hyprland 0.57+ (Omarchy), `mpv`, `yt-dlp`, `chromium`, `python3` and `node` (yt-dlp uses it to unlock streams).
 
     omarchy plugin add <this-repo-git-url> --enable
-    # or copy this folder to ~/.config/omarchy/plugins/rishabhpawani.ytplayer and run:
-    omarchy bar put rishabhpawani.ytplayer
+
+That adds the bar widget. The first time the plugin loads it also writes an app-menu entry and icon
+(`~/.local/share/applications/ytplayer.desktop`), so "YT Player" shows up in your launcher. Pin it to the dock with
+`omarchy dock pin ytplayer`.
 
 ## Use
-- Left click the bar icon: open or close the card. Middle click: play/pause. Right click: next track.
-- In the card: type in the box and press Enter to search or load a link. Buttons: previous, play/pause, next,
-  related songs, change style, quit (stops the music).
-- Optional shortcut, in `~/.config/hypr/bindings.lua`:
+- **Bar icon:** left click opens/closes the card, middle click plays/pauses, right click skips.
+- **Card:** type and press Enter to search or load a link. Buttons: previous, play/pause, next, open the floating
+  widget, related songs, change style, quit.
+- **Floating widget:** open it from the app menu (click again to hide it; the music keeps playing). Drag any empty
+  part to move it. Keys: `/` search, `r` related songs, `s` or `1`-`8` change style, space play/pause, `n`/`b` next/back.
+  Hover for its buttons.
+- **Shortcut (optional)**, in `~/.config/hypr/bindings.lua`:
   `o.bind("SUPER + ALT + M", "Music search", "omarchy-shell rishabhpawani.ytplayer search")`
   (also: `toggle`, `playPause`, `next`, `previous`).
 
 ## How it works
-`YtPlayer.qml` is only the UI. On first use it starts `backend/player.py`, a small local process (127.0.0.1:8766)
-that drives mpv and resolves tracks with yt-dlp, a few ahead of time so skipping is instant. It remembers your
-last song and style (`~/.config/ytplayer/config.json`) and resumes there next time. Cover art loads from
-`i.ytimg.com`; nothing else touches the network except yt-dlp talking to YouTube.
+`backend/player.py` is one small local process (127.0.0.1:8766) started on first use. It drives mpv, resolves tracks
+with yt-dlp a few ahead of time so skipping is instant, serves the floating widget (`backend/index.html`), and manages
+its window. `YtPlayer.qml` is the bar card. Both talk to that process, which is why they stay in sync. It remembers
+your last song, styles and the widget's position (`~/.config/ytplayer/config.json`) and resumes next time.
+Cover art loads from `i.ytimg.com`; nothing else touches the network except yt-dlp talking to YouTube.
 
 ## Good to know
 - Public videos and playlists only. Private ones need cookies: set `"cookies"` (a cookies.txt path) in the config.

@@ -73,7 +73,7 @@ BarWidget {
       root.up = true; root.starting = false
       root.title = String(s.title); root.artist = String(s.artist); root.vid = String(s.id)
       root.pos = Number(s.pos); root.dur = Number(s.dur); root.paused = !!s.pause
-      root.skin = String(s.skin)
+      root.skin = String(s.cardSkin)
     })
   }
 
@@ -83,7 +83,7 @@ BarWidget {
   function nextSkin() {
     var s = skins[(skins.indexOf(skin) + 1) % skins.length]
     skin = s
-    api("/api/skin?name=" + s, true, null)
+    api("/api/skin?ui=card&name=" + s, true, null)
   }
   function quitPlayer() { api("/api/quit", true, null); up = false; close() }
 
@@ -91,6 +91,10 @@ BarWidget {
     s = Math.max(0, Math.floor(s))
     return Math.floor(s / 60) + ":" + (s % 60 < 10 ? "0" : "") + (s % 60)
   }
+
+  // The floating widget's app-menu entry ships with this plugin: write it (idempotent) once the shell hands over the bar.
+  property bool launcherChecked: false
+  onBarChanged: if (bar && !launcherChecked) { launcherChecked = true; bar.run("python3 '" + backendPath + "' --install >/dev/null 2>&1") }
 
   Component.onCompleted: poll()  // one look at startup, so the icon knows if music is already playing
 
@@ -239,6 +243,14 @@ BarWidget {
       Row {
         anchors.horizontalCenter: parent.horizontalCenter
         spacing: Style.space(6)
+        Button {
+          iconText: "\u{F03CC}"
+          tooltipText: strings.t("popout")
+          foreground: root.fg
+          horizontalPadding: Style.spacing.controlPaddingX
+          verticalPadding: Style.spacing.controlPaddingY
+          onClicked: { api("/api/window?a=show", true, null); root.close() }
+        }
         Button {
           iconText: "\u{F043B}"
           tooltipText: strings.t("radio")

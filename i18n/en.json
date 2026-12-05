@@ -3,8 +3,9 @@
   "tooltip.hint": "Click for the player, middle click pauses, right click skips",
   "search.placeholder": "Search a song or paste a link",
   "nothing": "Nothing playing yet",
-  "starting": "Starting the player…",
+  "starting": "Starting the player\u2026",
   "style": "Change style",
   "radio": "Play related songs",
-  "quit": "Quit and stop the music"
+  "quit": "Quit and stop the music",
+  "popout": "Open the floating widget"
 }
