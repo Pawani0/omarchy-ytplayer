@@ -9,6 +9,8 @@ from pathlib import Path
 from urllib.parse import urlparse, parse_qs
 
 HERE, PORT, SOCK, PIDFILE = Path(__file__).parent, 8766, "/tmp/ytplayer-mpv.sock", "/tmp/ytplayer.pid"
+SIZES = {"vinyl": (230, 310), "pill": (360, 76), "cassette": (320, 212), "island": (350, 150),
+         "terminal": (330, 210), "glass": (290, 340), "orbit": (290, 310), "edge": (300, 84)}
 SKINS = ("vinyl", "pill", "cassette", "island", "terminal", "glass", "orbit", "edge")  # styles shared by the card and the app window
 WIN = 'window = "title:^(YT Player)$"'  # Hyprland 0.57+ takes Lua dispatchers
 CFG_FILE = Path.home() / ".config/ytplayer/config.json"
@@ -163,6 +165,21 @@ def dsp(call, **kw):
     args = ", ".join([*(f"{k} = {v}" for k, v in kw.items()), WIN])
     hypr("dispatch", f"hl.dsp.window.{call}({{ {args} }})")
 
+def resize(skin):
+    w, h = SIZES[skin]
+    dsp("resize", x=w, y=h, exact="true")
+
+def place():
+    for _ in range(75):  # wait up to 15s for the window
+        if client(): break
+        time.sleep(.2)
+    else: return
+    w, h = SIZES[cfg["skin"]]
+    m = next((m for m in json.loads(hypr("monitors", "-j")) if m.get("focused")), None) or {"x": 0, "y": 0, "width": 1920, "height": 1080, "scale": 1}
+    dsp("float", action='"enable"'); resize(cfg["skin"])
+    dsp("move", x=m["x"] + int(m["width"] / m["scale"]) - w - 24, y=m["y"] + int(m["height"] / m["scale"]) - h - 24, exact="true")
+    dsp("pin"); dsp("set_prop", prop='"border_size"', value=0)
+
 def client():
     """The widget's Hyprland window, or None."""
     return next((c for c in json.loads(hypr("clients", "-j") or "[]") if c["title"] == "YT Player"), None)
@@ -183,6 +200,7 @@ def show():
     no_titlebar()
     ui = subprocess.Popen(["chromium", f"--app=http://127.0.0.1:{PORT}", "--ozone-platform=x11",
                            "--disable-dev-tools", f"--user-data-dir={Path.home()}/.cache/ytplayer-chromium", "--no-first-run"])
+    threading.Thread(target=place, daemon=True).start()
 
 def hide():
     if ui and ui.poll() is None: ui.terminate()
@@ -234,7 +252,7 @@ class H(BaseHTTPRequestHandler):
         elif u.path == "/api/quit": os.kill(os.getpid(), signal.SIGTERM)
         elif u.path == "/api/skin":
             if q_.get("name") in SKINS:  # one style for the card and the app window
-                cfg["skin"] = q_["name"]; save_cfg()
+                cfg["skin"] = q_["name"]; save_cfg(); resize(cfg["skin"])
         self.send({})
 
 ICON = HERE / "icon.svg"

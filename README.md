@@ -4,7 +4,7 @@ An ad-free YouTube music player with two faces that share one player, so they al
 
 - **A bar widget.** Click the music note on the bar and a themed card drops down: search a song or paste a playlist
   link, skip, seek, play "related songs" (YouTube's autoplay mix), pick a style.
-- **An app window ("YT Player" in your app menu).** A normal tiled window; the look scales to fill the tile.
+- **An app window ("YT Player" in your app menu).** A small floating, pinned widget (bottom-right) that resizes to fit the chosen style; move it with Super+drag.
   Eight shared styles (vinyl, pill, cassette, island, terminal, glass, orbit, edge): changing the style in the
   card or the app changes it in both.
 
