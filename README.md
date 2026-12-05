@@ -39,5 +39,7 @@ Cover art loads from `i.ytimg.com`; nothing else touches the network except yt-d
 
 ## Good to know
 - Public videos and playlists only. Private ones need cookies: set `"cookies"` (a cookies.txt path) in the config.
-- It plays YouTube without the official player, which is against YouTube's terms of service, and it can break when
-  YouTube changes. Keep yt-dlp updated. Personal use only.
+- **Disclaimer:** this plays YouTube audio through yt-dlp and mpv instead of YouTube's own player, which is
+  against YouTube's terms of service. You are responsible for how you use it; check the terms and decide for
+  yourself. It is not affiliated with or endorsed by YouTube or Google, and it can break whenever YouTube changes.
+  Keep yt-dlp updated.
