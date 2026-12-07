@@ -37,6 +37,16 @@ its window. `YtPlayer.qml` is the bar card. Both talk to that process, which is 
 your last song, styles and the widget's position (`~/.config/ytplayer/config.json`) and resumes next time.
 Cover art loads from `i.ytimg.com`; nothing else touches the network except yt-dlp talking to YouTube.
 
+## Windows (experimental, untested by the author)
+The backend and the app window are cross-platform; the bar widget is Omarchy-only.
+1. Install the tools: `winget install mpv yt-dlp` (and Python 3 from python.org if you don't have it).
+2. Optional but recommended, for a frameless draggable widget: `pip install pywebview`.
+   Without it the widget opens in an Edge/Chrome app window instead (it has a title bar).
+3. Run `pythonw backend\player.py --install` once: it adds a "YT Player" Start-menu shortcut.
+   Or just run `pythonw backend\player.py --window` (run it again to hide/show the window).
+
+Config lives in `%APPDATA%\ytplayer`. Please open an issue with details if something is off. macOS is next.
+
 ## Good to know
 - Public videos and playlists only. Private ones need cookies: set `"cookies"` (a cookies.txt path) in the config.
 - **Disclaimer:** this plays YouTube audio through yt-dlp and mpv instead of YouTube's own player, which is

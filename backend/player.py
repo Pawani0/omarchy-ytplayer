@@ -2,18 +2,23 @@
 """Music backend for the YT Player Omarchy plugin: mpv plays audio via yt-dlp (no ads load) and a tiny
 HTTP API on localhost serves state and takes commands. The plugin's QML is the only UI.
 Run by the plugin on demand; keeps playing when the card is closed. `player.py --quit` stops it."""
-import json, os, re, signal, socket, subprocess, sys, time, threading
+import json, os, re, shutil, signal, socket, subprocess, sys, time, threading
 from concurrent.futures import Future, ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse, parse_qs
 
-HERE, PORT, SOCK, PIDFILE = Path(__file__).parent, 8766, "/tmp/ytplayer-mpv.sock", "/tmp/ytplayer.pid"
+NT = os.name == "nt"
+HYPR = bool(os.environ.get("HYPRLAND_INSTANCE_SIGNATURE"))  # the Hyprland-only window code runs just there
+HERE, PORT = Path(__file__).parent, 8766
+SOCK = r"\\.\pipe\ytplayer-mpv" if NT else "/tmp/ytplayer-mpv.sock"  # mpv's JSON IPC: a named pipe on Windows
+DATA = Path(os.environ.get("APPDATA", Path.home())) / "ytplayer" if NT else Path.home() / ".config/ytplayer"
+NOWIN = {"creationflags": 0x08000000} if NT else {}  # CREATE_NO_WINDOW: no console flashing for yt-dlp/mpv
 SIZES = {"vinyl": (230, 310), "pill": (360, 76), "cassette": (320, 212), "island": (350, 150),
          "terminal": (330, 210), "glass": (290, 340), "orbit": (290, 310), "edge": (300, 84)}
 SKINS = ("vinyl", "pill", "cassette", "island", "terminal", "glass", "orbit", "edge")  # styles shared by the card and the app window
 WIN = 'window = "title:^(YT Player)$"'  # Hyprland 0.57+ takes Lua dispatchers
-CFG_FILE = Path.home() / ".config/ytplayer/config.json"
+CFG_FILE = DATA / "config.json"
 cfg = {"source": "",       # last thing you loaded (link or search)
        "browser": "",      # optional: browser whose login cookies yt-dlp reuses (needs secretstorage)
        "cookies": "",      # or a cookies.txt path (wins over browser)
@@ -25,11 +30,27 @@ def save_cfg():
     CFG_FILE.parent.mkdir(parents=True, exist_ok=True)
     CFG_FILE.write_text(json.dumps(cfg, indent=2))
 
+class Pipe:
+    """Just enough of a text file over mpv's Windows named pipe: write, flush, readline, close."""
+    def __init__(self): self.f = open(SOCK, "r+b", 0)
+    def write(self, t): self.f.write(t.encode())
+    def flush(self): pass
+    def readline(self):
+        b = b""
+        while not b.endswith(b"\n"):
+            c = self.f.read(1)
+            if not c: break
+            b += c
+        return b.decode()
+    def close(self): self.f.close()
+
 def mpv(*cmds):
     out = [None] * len(cmds)
     try:
-        s = socket.socket(socket.AF_UNIX); s.settimeout(2); s.connect(SOCK)
-        f = s.makefile("rw")
+        if NT: f = s = Pipe()
+        else:
+            s = socket.socket(socket.AF_UNIX); s.settimeout(2); s.connect(SOCK)
+            f = s.makefile("rw")
         for i, c in enumerate(cmds):
             f.write(json.dumps({"command": c, "request_id": i + 1}) + "\n")
         f.flush()
@@ -57,7 +78,7 @@ def ytdl_args():
 def entries(src):
     """(id, title, artist) for up to 25 tracks of a link, without resolving streams."""
     r = subprocess.run(["yt-dlp", "--flat-playlist", "--yes-playlist", "-I1:25", *ytdl_args(), "--print", "%(id)s\t%(title)s\t%(uploader,channel)s", src],
-                       capture_output=True, text=True, timeout=60)
+                       capture_output=True, text=True, timeout=60, **NOWIN)
     out = []
     for line in r.stdout.splitlines():
         p = (line.split("\t") + ["", ""])[:3]
@@ -66,7 +87,7 @@ def entries(src):
 
 def resolve(vid):
     r = subprocess.run(["yt-dlp", "-f", "bestaudio", "-g", "--no-playlist", *ytdl_args(), f"https://www.youtube.com/watch?v={vid}"],
-                       capture_output=True, text=True, timeout=90)
+                       capture_output=True, text=True, timeout=90, **NOWIN)
     return r.stdout.strip().splitlines()[0] if r.returncode == 0 and r.stdout.strip() else None
 
 def resolver():
@@ -127,7 +148,7 @@ def _load(src, start=0, vid=""):
         if m and "list=" not in src: src = radio_url(m.group(1) or m.group(2))
     else:  # search: one yt-dlp call finds the top hit and its stream, so it can play straight away
         r = subprocess.run(["yt-dlp", "-f", "bestaudio", *ytdl_args(), "--print", "%(id)s\t%(title)s\t%(uploader,channel)s\t%(url)s", f"ytsearch1:{src}"],
-                           capture_output=True, text=True, timeout=90)
+                           capture_output=True, text=True, timeout=90, **NOWIN)
         p = (r.stdout.strip().splitlines() or [""])[0].split("\t") + ["", "", ""]
         if not re.fullmatch(r"[\w-]{11}", p[0]): return
         head, src = {"id": p[0], "title": p[1], "artist": "" if p[2] == "NA" else p[2]}, radio_url(p[0])
@@ -159,6 +180,7 @@ def next_track():
 CMDS = {"toggle": ["cycle", "pause"], "prev": ["playlist-prev"]}
 
 def hypr(*a):
+    if not HYPR: return ""
     return subprocess.run(["hyprctl", *a], capture_output=True, text=True).stdout
 
 def dsp(call, **kw):
@@ -209,9 +231,32 @@ def no_titlebar():
     d.setdefault("browser", {})["custom_chrome_frame"] = False
     p.write_text(json.dumps(d))
 
+def browser():
+    """An Edge/Chrome/Chromium to show the page in app mode (a window without tabs), or None."""
+    for n in ("msedge", "chrome", "google-chrome", "chromium", "chromium-browser"):
+        if p := shutil.which(n): return p
+    for env in ("ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA"):
+        for rel in (r"Microsoft\Edge\Application\msedge.exe", r"Google\Chrome\Application\chrome.exe"):
+            p = Path(os.environ.get(env, "")) / rel
+            if p.is_file(): return str(p)
+
+def window_cmd():
+    """Command for the app window on Windows/macOS/other Linux: pywebview (frameless, draggable) if installed."""
+    url, (w, h) = f"http://127.0.0.1:{PORT}", SIZES[cfg["skin"]]
+    import importlib.util
+    if importlib.util.find_spec("webview"):
+        return [sys.executable, str(HERE / "window.py"), url, str(w), str(h), str(cfg.get("x", "")), str(cfg.get("y", ""))]
+    b = browser()
+    if b: return [b, f"--app={url}", f"--window-size={w},{h}", f"--user-data-dir={DATA / 'browser'}", "--no-first-run", "--disable-dev-tools"]
+
 def show():
     global ui
     if ui and ui.poll() is None: return
+    if not HYPR:
+        cmd = window_cmd()
+        if cmd: ui = subprocess.Popen(cmd, **NOWIN)
+        else: print("No pywebview, Edge or Chrome found: open http://127.0.0.1:%d in a browser" % PORT)
+        return
     no_titlebar()
     ui = subprocess.Popen(["chromium", f"--app=http://127.0.0.1:{PORT}", "--ozone-platform=x11",
                            "--disable-dev-tools", f"--user-data-dir={Path.home()}/.cache/ytplayer-chromium", "--no-first-run"])
@@ -227,6 +272,7 @@ def search_window():
     """search: bring the window up (even if hidden), focus it and open the search box."""
     was_up = bool(ui and ui.poll() is None)
     show(); q["open_search"] = True
+    if not HYPR: return  # no compositor to ask for focus; the page opens its search box by itself
     for _ in range(50):  # focus once the window exists
         if client(): break
         time.sleep(.2)
@@ -259,13 +305,14 @@ def drag_loop():
         time.sleep(.012)
 
 def drag_start():
+    if not HYPR: return  # pywebview's easy_drag moves the window elsewhere
     c, w = json.loads(hsock("j/cursorpos")), client()
     if not w or drag["on"]: return
     drag.update(on=True, cx=c["x"], cy=c["y"], wx=w["at"][0], wy=w["at"][1], x=w["at"][0], y=w["at"][1])
     threading.Thread(target=drag_loop, daemon=True).start()
 
 def drag_stop():
-    if drag["on"]:
+    if drag["on"] and HYPR:
         drag["on"] = False; cfg["x"], cfg["y"] = drag["x"], drag["y"]; save_cfg()
 
 
@@ -295,9 +342,10 @@ class H(BaseHTTPRequestHandler):
             elif a == "show": show()
             elif a == "hide": hide()
             elif a == "search": threading.Thread(target=search_window, daemon=True).start()
+        elif u.path == "/api/pos": cfg["x"], cfg["y"] = int(q_.get("x", 0)), int(q_.get("y", 0)); save_cfg()  # pywebview reports moves
         elif u.path == "/api/drag": drag_start() if q_.get("s") == "start" else drag_stop()
         elif u.path == "/api/hide": hide()
-        elif u.path == "/api/quit": os.kill(os.getpid(), signal.SIGTERM)
+        elif u.path == "/api/quit": stop.set()
         elif u.path == "/api/skin":
             if q_.get("name") in SKINS:  # one style for the card and the app window
                 cfg["skin"] = q_["name"]; save_cfg(); resize(cfg["skin"])
@@ -307,6 +355,7 @@ ICON = HERE / "icon.svg"
 
 def install_launcher():
     """App-menu entry for the app window. Idempotent; run by the plugin when it loads."""
+    if NT: return install_windows_shortcut()
     apps = Path.home() / ".local/share/applications"; apps.mkdir(parents=True, exist_ok=True)
     icons = Path.home() / ".local/share/icons/hicolor/scalable/apps"; icons.mkdir(parents=True, exist_ok=True)
     (icons / "ytplayer.svg").write_text(ICON.read_text())
@@ -315,9 +364,21 @@ def install_launcher():
     f = apps / "ytplayer.desktop"
     if not f.exists() or f.read_text() != entry: f.write_text(entry)
 
+def install_windows_shortcut():
+    """Start-menu shortcut "YT Player" that runs this script with --window (no console)."""
+    py = Path(sys.executable).with_name("pythonw.exe")
+    lnk = Path(os.environ["APPDATA"]) / r"Microsoft\Windows\Start Menu\Programs\YT Player.lnk"
+    ps = (f"$s=(New-Object -ComObject WScript.Shell).CreateShortcut('{lnk}');$s.TargetPath='{py}';"
+          f"$s.Arguments='\"{Path(__file__).resolve()}\" --window';$s.Save()")
+    subprocess.run(["powershell", "-NoProfile", "-Command", ps], capture_output=True, **NOWIN)
+
 def alive():
-    try: os.kill(int(open(PIDFILE).read()), 0); return True
-    except (OSError, ValueError): return False
+    """Is a player already serving on our port?"""
+    import urllib.request
+    try: urllib.request.urlopen(f"http://127.0.0.1:{PORT}/api/state", timeout=1).read(); return True
+    except OSError: return False
+
+stop = threading.Event()  # set by /api/quit or a signal: leave the main loop and clean up
 
 def post(path):
     import urllib.request
@@ -331,32 +392,32 @@ def main():
         return
     if "--window" in sys.argv:  # what the app-menu entry runs: start if needed, otherwise show/hide the window
         if alive(): post("/api/window?a=toggle")
-        else: subprocess.Popen([sys.executable, str(Path(__file__).resolve()), "--show"], start_new_session=True,
-                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        else:
+            py = Path(sys.executable)
+            if NT and py.with_name("pythonw.exe").exists(): py = py.with_name("pythonw.exe")  # no console window
+            kw = {"creationflags": 0x00000008 | 0x00000200 | 0x08000000} if NT else {"start_new_session": True}  # detached
+            subprocess.Popen([str(py), str(Path(__file__).resolve()), "--show"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **kw)
         return
-    if alive(): sys.exit("already running")
-    open(PIDFILE, "w").write(str(os.getpid()))
+    try: srv = ThreadingHTTPServer(("127.0.0.1", PORT), H)  # binding first doubles as the "already running" check
+    except OSError: sys.exit("already running")
     cmd = ["mpv", "--no-video", "--idle=yes", "--no-terminal", "--loop-playlist=inf",
            "--demuxer-readahead-secs=60", "--cache-secs=120", f"--input-ipc-server={SOCK}", *cfg["mpv_args"]]
     if cfg["shuffle"]: cmd.append("--shuffle")
-    signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))  # quit: run the cleanup below
-    player = subprocess.Popen(cmd)
+    for sg in (signal.SIGTERM, signal.SIGINT): signal.signal(sg, lambda *_: stop.set())  # quit: run the cleanup below
+    player = subprocess.Popen(cmd, **NOWIN)
     threading.Thread(target=resolver, daemon=True).start()
-    srv = ThreadingHTTPServer(("127.0.0.1", PORT), H)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     if cfg["source"]:  # pick up where you left off
         r = cfg.get("resume") or {}
         threading.Thread(target=load, args=(cfg["source"], r.get("t", 0), r.get("id", "")), daemon=True).start()
     try:
         if "--show" in sys.argv: show()
-        while True: signal.pause()
+        while not stop.is_set(): stop.wait(1)  # a timeout, so Windows still sees Ctrl+C
     finally:
         st = state()
         if st["id"]: cfg["resume"] = {"id": st["id"], "t": int(st["pos"])}; save_cfg()
         player.terminate()
         if ui and ui.poll() is None: ui.terminate()
-        try: os.remove(PIDFILE)
-        except OSError: pass
 
 if __name__ == "__main__":
     main()

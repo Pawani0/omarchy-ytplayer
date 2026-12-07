@@ -201,12 +201,16 @@ function fit() {  // the window is a tile of any size: scale the current style u
 }
 addEventListener('resize', fit);
 function setSkin(n, save) {
-  skin = n; if (save) skinHold = Date.now() + 2000;  // don't let an in-flight poll undo a pick document.body.dataset.skin = n;
+  skin = n; if (save) skinHold = Date.now() + 2000;  // don't let an in-flight poll undo a pick
+  document.body.dataset.skin = n;
   $$('.skin').forEach(s => s.classList.toggle('on', s.id === n));
   document.documentElement.style.background = getComputedStyle(document.getElementById(n)).backgroundColor;
-  fit();
+  fit(); nativeSize();
   if (save) api('/api/skin?name=' + n);
 }
+// inside the pywebview window (Windows/macOS) the window itself is resized to the style
+const nativeSize = () => { const p = window.pywebview && pywebview.api && pywebview.api.resize; if (p && skin) pywebview.api.resize(...SIZE[skin]); };
+addEventListener('pywebviewready', nativeSize);
 function render() {
   if (st.skin && st.skin !== skin && Date.now() > skinHold) setSkin(st.skin, false);  // follow a style picked in the bar card
   document.body.classList.toggle('paused', st.pause);
