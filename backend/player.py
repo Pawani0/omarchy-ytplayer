@@ -168,6 +168,20 @@ def dsp(call, **kw):
 def resize(skin):
     w, h = SIZES[skin]
     dsp("resize", x=w, y=h, exact="true")
+    c = client()
+    if c:  # a bigger style must not spill off the screen
+        x, y = clamp(c["at"][0], c["at"][1], w, h)
+        dsp("move", x=x, y=y, exact="true")
+
+def mon():
+    ms = json.loads(hypr("monitors", "-j") or "[]")
+    m = next((m for m in ms if m.get("focused")), None) or (ms[0] if ms else {"x": 0, "y": 0, "width": 1920, "height": 1080, "scale": 1})
+    return m["x"], m["y"], int(m["width"] / m["scale"]), int(m["height"] / m["scale"])
+
+def clamp(x, y, w, h):
+    """Keep the widget fully on screen (below the 30px bar)."""
+    mx, my, mw, mh = mon()
+    return max(mx, min(x, mx + mw - w)), max(my + 30, min(y, my + mh - h))
 
 def place():
     for _ in range(75):  # wait up to 15s for the window
@@ -175,9 +189,10 @@ def place():
         time.sleep(.2)
     else: return
     w, h = SIZES[cfg["skin"]]
-    m = next((m for m in json.loads(hypr("monitors", "-j")) if m.get("focused")), None) or {"x": 0, "y": 0, "width": 1920, "height": 1080, "scale": 1}
+    mx, my, mw, mh = mon()
+    x, y = clamp(cfg.get("x", mx + mw - w - 24), cfg.get("y", my + mh - h - 24), w, h)
     dsp("float", action='"enable"'); resize(cfg["skin"])
-    dsp("move", x=cfg.get("x", m["x"] + int(m["width"] / m["scale"]) - w - 24), y=cfg.get("y", m["y"] + int(m["height"] / m["scale"]) - h - 24), exact="true")
+    dsp("move", x=x, y=y, exact="true")
     dsp("pin"); dsp("set_prop", prop='"border_size"', value=0)
 
 def client():
@@ -237,7 +252,7 @@ def drag_loop():
     while drag["on"] and time.time() - t < 60:  # 60s cap if the mouse-up never arrives
         try:
             c = json.loads(hsock("j/cursorpos"))
-            drag["x"], drag["y"] = drag["wx"] + c["x"] - drag["cx"], drag["wy"] + c["y"] - drag["cy"]
+            drag["x"], drag["y"] = clamp(drag["wx"] + c["x"] - drag["cx"], drag["wy"] + c["y"] - drag["cy"], *SIZES[cfg["skin"]])
             hsock(f'dispatch hl.dsp.window.move({{ x = {drag["x"]}, y = {drag["y"]}, exact = true, {WIN} }})')
         except (OSError, ValueError, KeyError):
             pass
