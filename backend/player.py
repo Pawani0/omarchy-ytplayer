@@ -28,6 +28,13 @@ cfg = {"source": "",       # last thing you loaded (link or search)
 if CFG_FILE.exists():
     cfg.update(json.loads(CFG_FILE.read_text()))
 
+def log(*a):
+    """Append to player.log next to the config: the Windows exe has no console, so this is how problems get reported."""
+    try:
+        DATA.mkdir(parents=True, exist_ok=True)
+        with open(DATA / "player.log", "a", encoding="utf-8") as f: f.write(time.strftime("%H:%M:%S ") + " ".join(map(str, a)) + "\n")
+    except OSError: pass
+
 def save_cfg():
     CFG_FILE.parent.mkdir(parents=True, exist_ok=True)
     CFG_FILE.write_text(json.dumps(cfg, indent=2))
@@ -407,22 +414,27 @@ def main():
             kw = {"creationflags": 0x00000008 | 0x00000200 | 0x08000000} if NT else {"start_new_session": True}  # detached
             subprocess.Popen([*me, "--show"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **kw)
         return
+    log("start", "frozen" if FROZEN else "script", sys.argv[1:])
     try: srv = ThreadingHTTPServer(("127.0.0.1", PORT), H)  # binding first doubles as the "already running" check
-    except OSError: sys.exit("already running")
+    except OSError: log("port busy"); sys.exit("already running")
+    log("bound", PORT)
     cmd = ["mpv", "--no-video", "--idle=yes", "--no-terminal", "--loop-playlist=inf",
            "--demuxer-readahead-secs=60", "--cache-secs=120", f"--input-ipc-server={SOCK}", *cfg["mpv_args"]]
     if cfg["shuffle"]: cmd.append("--shuffle")
     for sg in (signal.SIGTERM, signal.SIGINT): signal.signal(sg, lambda *_: stop.set())  # quit: run the cleanup below
+    log("mpv:", shutil.which("mpv"))
     player = subprocess.Popen(cmd, **NOWIN)
+    log("mpv started", player.pid)
     if FROZEN:  # YouTube breaks old yt-dlp often: keep the bundled one current (the install folder is user-writable)
         threading.Thread(target=lambda: subprocess.run(["yt-dlp", "-U"], capture_output=True, timeout=180, **NOWIN), daemon=True).start()
     threading.Thread(target=resolver, daemon=True).start()
     threading.Thread(target=srv.serve_forever, daemon=True).start()
+    log("serving")
     if cfg["source"]:  # pick up where you left off
         r = cfg.get("resume") or {}
         threading.Thread(target=load, args=(cfg["source"], r.get("t", 0), r.get("id", "")), daemon=True).start()
     try:
-        if "--show" in sys.argv: show()
+        if "--show" in sys.argv: show(); log("window cmd:", window_cmd())
         while not stop.is_set(): stop.wait(1)  # a timeout, so Windows still sees Ctrl+C
     finally:
         st = state()
@@ -431,4 +443,7 @@ def main():
         if ui and ui.poll() is None: ui.terminate()
 
 if __name__ == "__main__":
-    main()
+    try: main()
+    except SystemExit: raise
+    except BaseException:
+        import traceback; log(traceback.format_exc()); raise
