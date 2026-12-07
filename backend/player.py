@@ -10,7 +10,9 @@ from urllib.parse import urlparse, parse_qs
 
 NT = os.name == "nt"
 HYPR = bool(os.environ.get("HYPRLAND_INSTANCE_SIGNATURE"))  # the Hyprland-only window code runs just there
-HERE, PORT = Path(__file__).parent, 8766
+FROZEN = getattr(sys, "frozen", False)  # running as the PyInstaller-built YT-Player.exe
+HERE, PORT = Path(getattr(sys, "_MEIPASS", Path(__file__).parent)), 8766  # where index.html and icon.svg live
+if FROZEN: os.environ["PATH"] = str(Path(sys.executable).parent) + os.pathsep + os.environ.get("PATH", "")  # bundled mpv, yt-dlp, deno
 SOCK = r"\\.\pipe\ytplayer-mpv" if NT else "/tmp/ytplayer-mpv.sock"  # mpv's JSON IPC: a named pipe on Windows
 DATA = Path(os.environ.get("APPDATA", Path.home())) / "ytplayer" if NT else Path.home() / ".config/ytplayer"
 NOWIN = {"creationflags": 0x08000000} if NT else {}  # CREATE_NO_WINDOW: no console flashing for yt-dlp/mpv
@@ -244,8 +246,10 @@ def window_cmd():
     """Command for the app window on Windows/macOS/other Linux: pywebview (frameless, draggable) if installed."""
     url, (w, h) = f"http://127.0.0.1:{PORT}", SIZES[cfg["skin"]]
     import importlib.util
+    xy = [str(cfg.get("x", "")), str(cfg.get("y", ""))]
+    if FROZEN: return [sys.executable, "--webview", url, str(w), str(h), *xy]  # the exe is its own window process
     if importlib.util.find_spec("webview"):
-        return [sys.executable, str(HERE / "window.py"), url, str(w), str(h), str(cfg.get("x", "")), str(cfg.get("y", ""))]
+        return [sys.executable, str(Path(__file__).resolve().with_name("window.py")), url, str(w), str(h), *xy]
     b = browser()
     if b: return [b, f"--app={url}", f"--window-size={w},{h}", f"--user-data-dir={DATA / 'browser'}", "--no-first-run", "--disable-dev-tools"]
 
@@ -255,7 +259,7 @@ def show():
     if not HYPR:
         cmd = window_cmd()
         if cmd: ui = subprocess.Popen(cmd, **NOWIN)
-        else: print("No pywebview, Edge or Chrome found: open http://127.0.0.1:%d in a browser" % PORT)
+        elif sys.stdout: print("No pywebview, Edge or Chrome found: open http://127.0.0.1:%d in a browser" % PORT)
         return
     no_titlebar()
     ui = subprocess.Popen(["chromium", f"--app=http://127.0.0.1:{PORT}", "--ozone-platform=x11",
@@ -366,10 +370,11 @@ def install_launcher():
 
 def install_windows_shortcut():
     """Start-menu shortcut "YT Player" that runs this script with --window (no console)."""
-    py = Path(sys.executable).with_name("pythonw.exe")
     lnk = Path(os.environ["APPDATA"]) / r"Microsoft\Windows\Start Menu\Programs\YT Player.lnk"
-    ps = (f"$s=(New-Object -ComObject WScript.Shell).CreateShortcut('{lnk}');$s.TargetPath='{py}';"
-          f"$s.Arguments='\"{Path(__file__).resolve()}\" --window';$s.Save()")
+    if FROZEN: target, args = sys.executable, ""
+    else: target, args = Path(sys.executable).with_name("pythonw.exe"), f'"{Path(__file__).resolve()}" --window'
+    ps = (f"$s=(New-Object -ComObject WScript.Shell).CreateShortcut('{lnk}');$s.TargetPath='{target}';"
+          f"$s.Arguments='{args}';$s.Save()")
     subprocess.run(["powershell", "-NoProfile", "-Command", ps], capture_output=True, **NOWIN)
 
 def alive():
@@ -390,13 +395,17 @@ def main():
     if "--quit" in sys.argv:
         if alive(): post("/api/quit")
         return
+    if "--webview" in sys.argv:  # the exe re-runs itself as the window process
+        import window; window.run(sys.argv[sys.argv.index("--webview") + 1:]); return
+    if FROZEN and not {"--show", "--install", "--quit"} & set(sys.argv): sys.argv.append("--window")  # double-click = open
     if "--window" in sys.argv:  # what the app-menu entry runs: start if needed, otherwise show/hide the window
         if alive(): post("/api/window?a=toggle")
         else:
             py = Path(sys.executable)
-            if NT and py.with_name("pythonw.exe").exists(): py = py.with_name("pythonw.exe")  # no console window
+            if NT and not FROZEN and py.with_name("pythonw.exe").exists(): py = py.with_name("pythonw.exe")  # no console window
+            me = [str(py)] if FROZEN else [str(py), str(Path(__file__).resolve())]
             kw = {"creationflags": 0x00000008 | 0x00000200 | 0x08000000} if NT else {"start_new_session": True}  # detached
-            subprocess.Popen([str(py), str(Path(__file__).resolve()), "--show"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **kw)
+            subprocess.Popen([*me, "--show"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **kw)
         return
     try: srv = ThreadingHTTPServer(("127.0.0.1", PORT), H)  # binding first doubles as the "already running" check
     except OSError: sys.exit("already running")
@@ -405,6 +414,8 @@ def main():
     if cfg["shuffle"]: cmd.append("--shuffle")
     for sg in (signal.SIGTERM, signal.SIGINT): signal.signal(sg, lambda *_: stop.set())  # quit: run the cleanup below
     player = subprocess.Popen(cmd, **NOWIN)
+    if FROZEN:  # YouTube breaks old yt-dlp often: keep the bundled one current (the install folder is user-writable)
+        threading.Thread(target=lambda: subprocess.run(["yt-dlp", "-U"], capture_output=True, timeout=180, **NOWIN), daemon=True).start()
     threading.Thread(target=resolver, daemon=True).start()
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     if cfg["source"]:  # pick up where you left off

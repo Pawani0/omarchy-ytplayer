@@ -1,0 +1,77 @@
+name: Windows build
+
+# Builds YT-Player-Setup.exe and a portable zip. Every push to main uploads them as workflow artifacts;
+# pushing a tag like v0.1.0 also publishes them on the Releases page.
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+    paths: ["backend/**", "packaging/**", ".github/workflows/windows.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Fetch mpv, yt-dlp and deno
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          New-Item -ItemType Directory tools | Out-Null
+          Invoke-WebRequest https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe -OutFile tools/yt-dlp.exe
+          # yt-dlp needs a JavaScript runtime to unlock YouTube streams
+          Invoke-WebRequest https://github.com/denoland/deno/releases/latest/download/deno-x86_64-pc-windows-msvc.zip -OutFile deno.zip
+          Expand-Archive deno.zip tools -Force
+          $rel = gh api repos/shinchiro/mpv-winbuild-cmake/releases/latest | ConvertFrom-Json
+          $asset = $rel.assets | Where-Object { $_.name -match '^mpv-x86_64-\d.*\.7z$' } | Select-Object -First 1
+          Write-Host "mpv build: $($asset.name)"
+          Invoke-WebRequest $asset.browser_download_url -OutFile mpv.7z
+          7z x mpv.7z -otools -y | Out-Null
+          Get-ChildItem tools | Select-Object Name
+
+      - name: Build the app
+        shell: pwsh
+        run: |
+          pip install pyinstaller pywebview
+          pyinstaller --noconfirm --onedir --noconsole --name YT-Player `
+            --paths backend --hidden-import window `
+            --add-data "backend/index.html;." --add-data "backend/icon.svg;." `
+            --collect-all webview --collect-all clr_loader `
+            backend/player.py
+          Copy-Item tools/* dist/YT-Player/ -Recurse -Force
+          Get-ChildItem dist/YT-Player | Select-Object Name
+
+      - name: Package
+        shell: pwsh
+        run: |
+          $v = if ($env:GITHUB_REF_TYPE -eq 'tag') { $env:GITHUB_REF_NAME } else { 'dev' }
+          choco install innosetup -y --no-progress | Out-Null
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" "/DAppVersion=$v" packaging/windows/installer.iss
+          Compress-Archive dist/YT-Player dist/YT-Player-portable.zip
+          Get-ChildItem dist | Select-Object Name, Length
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: YT-Player-windows
+          path: |
+            dist/YT-Player-Setup.exe
+            dist/YT-Player-portable.zip
+
+      - name: Publish release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          prerelease: true
+          files: |
+            dist/YT-Player-Setup.exe
+            dist/YT-Player-portable.zip
