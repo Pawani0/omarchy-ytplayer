@@ -57,17 +57,21 @@ Other commands you can bind: `toggle`, `playPause`, `next`, `previous`.
 
 ## Windows (experimental)
 
-I built this on Omarchy and have **not** been able to test it on Windows yet, so treat this as a first attempt.
-The player and the widget are cross-platform; the bar widget is Omarchy-only.
+Download **`YT-Player-Setup.exe`** from the [Releases page](https://github.com/Pawani0/omarchy-ytplayer/releases),
+run it, then open "YT Player" from the Start menu. Nothing else to install: mpv, yt-dlp and everything they need
+are included, and yt-dlp updates itself on launch. There is also a `YT-Player-portable.zip` if you'd rather just
+unzip and double-click `YT-Player.exe`.
 
-1. `winget install mpv yt-dlp` (and Python 3 from python.org if you don't have it).
-2. Recommended, for a frameless draggable widget: `pip install pywebview`. Without it the widget opens in an
-   Edge/Chrome app window, which has a title bar.
-3. Run `pythonw backend\player.py --install` once to get a "YT Player" Start-menu shortcut, or run
-   `pythonw backend\player.py --window` directly (run it again to hide or show the window).
+- Windows will probably show "Windows protected your PC" because the app isn't code-signed. Click **More info**,
+  then **Run anyway**. If you'd rather not, you can read and build it yourself: the source is here.
+- The window uses the Edge WebView2 runtime that ships with Windows 10 and 11.
+- Settings and a log (`player.log`) live in `%APPDATA%\ytplayer`. If something is off, attach that log to an issue.
+- It is a first version and I could only test parts of it without a real Windows machine (startup, the player's
+  connection to mpv, and the window process under Wine). Playing a song end to end on Windows is not verified yet,
+  so please report what you see.
 
-If it doesn't work, run `python backend\player.py` in a normal terminal and open an issue with what it prints.
-macOS is planned.
+The Omarchy bar widget is Linux-only. Running from source instead (needs Python 3, mpv, yt-dlp):
+`pip install pywebview`, then `pythonw backend\player.py --window`. macOS is planned.
 
 ## Settings
 

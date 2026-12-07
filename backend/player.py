@@ -9,7 +9,7 @@ from pathlib import Path
 from urllib.parse import urlparse, parse_qs
 
 NT = os.name == "nt"
-HYPR = bool(os.environ.get("HYPRLAND_INSTANCE_SIGNATURE"))  # the Hyprland-only window code runs just there
+HYPR = not NT and bool(os.environ.get("HYPRLAND_INSTANCE_SIGNATURE"))  # the Hyprland-only window code runs just there
 FROZEN = getattr(sys, "frozen", False)  # running as the PyInstaller-built YT-Player.exe
 HERE, PORT = Path(getattr(sys, "_MEIPASS", Path(__file__).parent)), 8766  # where index.html and icon.svg live
 if FROZEN: os.environ["PATH"] = str(Path(sys.executable).parent) + os.pathsep + os.environ.get("PATH", "")  # bundled mpv, yt-dlp, deno
