@@ -1,55 +1,114 @@
 # YT Player for Omarchy
 
-An ad-free YouTube music player with two faces that share one player, so they always agree:
+A small music player for your desktop that plays YouTube audio through [mpv](https://mpv.io) and
+[yt-dlp](https://github.com/yt-dlp/yt-dlp): no browser tab, no login, no video. It lives in two places at once,
+the Omarchy bar and a little floating widget, and the two always stay in sync.
 
-- **A bar widget.** Click the music note on the bar and a themed card drops down: search a song or paste a playlist
-  link, skip, seek, play "related songs" (YouTube's autoplay mix), pick a style.
-- **An app window ("YT Player" in your app menu).** A small floating, pinned widget (bottom-right) that resizes to fit the chosen style; drag any empty part to move it; the spot is remembered.
-  Eight shared styles (vinyl, pill, cassette, island, terminal, glass, orbit, edge): changing the style in the
-  card or the app changes it in both.
+![The eight styles of the widget](docs/styles.png)
 
-Pause in one and the other pauses; change the song in one and the other follows. Hide the app window or
-close the card and the music keeps playing. Quit (power button) stops everything.
+## What you get
 
-## Install
-Needs Hyprland 0.57+ (Omarchy), `mpv`, `yt-dlp`, `chromium`, `python3` and `node` (yt-dlp uses it to unlock streams).
+- **A bar widget.** Click the music note in the bar and a themed card drops down. Search a song, paste a link or a
+  playlist, seek, skip, play "related songs", change the style.
+- **A floating app widget.** "YT Player" appears in your app menu. It is a small always-on-top window you can drag
+  anywhere, in eight styles: vinyl, pill, cassette, island, terminal, glass, orbit and edge.
+- **One player behind both.** Pause in one and the other pauses; change the song or the style in one and the other
+  follows. Hide the widget or close the card and the music keeps playing.
+- **Fast skipping.** The next few tracks are resolved in the background, so "next" doesn't wait on yt-dlp.
+- **Picks up where you left off.** It remembers your last song, position, style and where you put the widget.
 
-    omarchy plugin add https://github.com/Pawani0/omarchy-ytplayer.git --enable
+## Install (Omarchy)
 
-That adds the bar widget. The first time the plugin loads it also writes an app-menu entry and icon
-(`~/.local/share/applications/ytplayer.desktop`), so "YT Player" shows up in your launcher. Pin it to the dock with
-`omarchy dock pin ytplayer`.
+1. Install the dependencies:
 
-## Use
-- **Bar icon:** left click opens/closes the card, middle click plays/pauses, right click skips.
-- **Card:** type and press Enter to search or load a link. Buttons: previous, play/pause, next, open the app
-  window, related songs, change style, quit.
-- **App window:** open it from the app menu (click again to hide it; the music keeps playing). Keys: `/` search, `r` related songs, `s` or `1`-`8` change style, space play/pause, `n`/`b` next/back.
-  Hover for its buttons.
-- **Shortcut (optional)**, in `~/.config/hypr/bindings.lua`:
-  `o.bind("SUPER + ALT + M", "Music search", "omarchy-shell rishabhpawani.ytplayer search")`
-  (also: `toggle`, `playPause`, `next`, `previous`).
+       sudo pacman -S mpv yt-dlp chromium python nodejs
+
+   (`nodejs` is used by yt-dlp to unlock some streams. Omarchy already ships most of these.)
+
+2. Add the plugin:
+
+       omarchy plugin add https://github.com/Pawani0/omarchy-ytplayer.git --enable
+
+3. Click the music note in the bar, type a song name and press Enter.
+
+The first time the plugin loads it also adds "YT Player" to your app menu. To pin that to the dock:
+`omarchy dock pin ytplayer`. To update later: `omarchy plugin update rishabhpawani.ytplayer`, then restart the shell
+with `omarchy-restart-shell` (reloading plugins alone can leave the old UI running).
+
+Requires Hyprland 0.57+ as shipped with a current Omarchy.
+
+## Using it
+
+| Where | What |
+|---|---|
+| Bar icon | left click opens/closes the card, middle click play/pause, right click next |
+| Card | type + Enter to search or load a link; buttons for previous, play/pause, next, app window, related songs, style, quit |
+| App widget | click empty space and drag to move it; hover for the buttons; open it again from the menu to hide it |
+| App widget keys | `/` search, `r` related songs, `s` or `1`-`8` change style, space play/pause, `n` next, `b` back |
+
+What you can load: a song name (plays the top result, then continues with YouTube's autoplay mix), a video link,
+or a playlist link. The power button quits everything, including mpv.
+
+**Optional keyboard shortcut**, in `~/.config/hypr/bindings.lua`:
+
+    o.bind("SUPER + ALT + M", "Music search", "omarchy-shell rishabhpawani.ytplayer search")
+
+Other commands you can bind: `toggle`, `playPause`, `next`, `previous`.
+
+## Windows (experimental)
+
+I built this on Omarchy and have **not** been able to test it on Windows yet, so treat this as a first attempt.
+The player and the widget are cross-platform; the bar widget is Omarchy-only.
+
+1. `winget install mpv yt-dlp` (and Python 3 from python.org if you don't have it).
+2. Recommended, for a frameless draggable widget: `pip install pywebview`. Without it the widget opens in an
+   Edge/Chrome app window, which has a title bar.
+3. Run `pythonw backend\player.py --install` once to get a "YT Player" Start-menu shortcut, or run
+   `pythonw backend\player.py --window` directly (run it again to hide or show the window).
+
+If it doesn't work, run `python backend\player.py` in a normal terminal and open an issue with what it prints.
+macOS is planned.
+
+## Settings
+
+Settings live in `~/.config/ytplayer/config.json` (`%APPDATA%\ytplayer` on Windows). Stop the player before editing.
+
+| Key | Meaning |
+|---|---|
+| `skin` | the style: `vinyl`, `pill`, `cassette`, `island`, `terminal`, `glass`, `orbit`, `edge` |
+| `cookies` | path to a `cookies.txt`, only needed for private playlists |
+| `browser` | or a browser name whose cookies yt-dlp should reuse |
+| `shuffle` | `true` to shuffle |
+| `mpv_args` | extra mpv arguments, e.g. `["--volume=60"]` |
+
+## Troubleshooting
+
+- **Nothing plays / "Loading…" forever:** update yt-dlp (`sudo pacman -Syu yt-dlp`). YouTube changes often and old
+  versions stop working. Make sure `mpv`, `yt-dlp` and `node` are on your `PATH`.
+- **The card looks outdated after an update:** run `omarchy-restart-shell`.
+- **A private playlist fails:** only public videos and playlists work unless you set `cookies`.
+- **Everything is stuck:** `python3 ~/.config/omarchy/plugins/rishabhpawani.ytplayer/backend/player.py --quit`, then
+  start it again from the bar or the menu.
 
 ## How it works
-`backend/player.py` is one small local process (127.0.0.1:8766) started on first use. It drives mpv, resolves tracks
-with yt-dlp a few ahead of time so skipping is instant, serves the app window (`backend/index.html`), and manages
-its window. `YtPlayer.qml` is the bar card. Both talk to that process, which is why they stay in sync. It remembers
-your last song, styles and the widget's position (`~/.config/ytplayer/config.json`) and resumes next time.
-Cover art loads from `i.ytimg.com`; nothing else touches the network except yt-dlp talking to YouTube.
 
-## Windows (experimental, untested by the author)
-The backend and the app window are cross-platform; the bar widget is Omarchy-only.
-1. Install the tools: `winget install mpv yt-dlp` (and Python 3 from python.org if you don't have it).
-2. Optional but recommended, for a frameless draggable widget: `pip install pywebview`.
-   Without it the widget opens in an Edge/Chrome app window instead (it has a title bar).
-3. Run `pythonw backend\player.py --install` once: it adds a "YT Player" Start-menu shortcut.
-   Or just run `pythonw backend\player.py --window` (run it again to hide/show the window).
+`backend/player.py` is one small local process on `127.0.0.1:8766`, started on first use. It drives mpv through its
+JSON IPC, resolves tracks with yt-dlp a few ahead of time, and serves the widget page (`backend/index.html`) plus a
+tiny HTTP API. `YtPlayer.qml` (the bar card) and the widget are both clients of that API, which is why they stay in
+sync. Nothing leaves your machine except yt-dlp talking to YouTube and cover art loading from `i.ytimg.com`.
 
-Config lives in `%APPDATA%\ytplayer`. Please open an issue with details if something is off. macOS is next.
+    YtPlayer.qml ──┐
+                   ├── HTTP ── player.py ── mpv (JSON IPC) ── audio
+    backend/       │              └── yt-dlp ── YouTube
+    index.html ────┘
 
-## Good to know
-- Public videos and playlists only. Private ones need cookies: set `"cookies"` (a cookies.txt path) in the config.
-- **Disclaimer:** this plays YouTube audio through yt-dlp and mpv instead of YouTube's own player, which is
-  against YouTube's terms of service. You are responsible for how you use it; check the terms and decide for
-  yourself. It is not affiliated with or endorsed by YouTube or Google, and it can break whenever YouTube changes.
-  Keep yt-dlp updated.
+## Disclaimer
+
+This plays YouTube audio through yt-dlp and mpv instead of YouTube's own player, which is against YouTube's terms of
+service. You are responsible for how you use it, so check the terms and decide for yourself. It is not affiliated
+with or endorsed by YouTube or Google, and it can break whenever YouTube changes something.
+
+## Contributing
+
+Issues and pull requests are welcome, especially Windows and macOS fixes. It is a hobby project, so replies may
+not be instant.
