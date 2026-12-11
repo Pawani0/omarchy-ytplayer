@@ -3,7 +3,7 @@
 HTTP API on localhost serves state and takes commands. The plugin's QML is the only UI.
 Run by the plugin on demand; keeps playing when the card is closed. `player.py --quit` stops it."""
 import json, os, re, shutil, signal, socket, subprocess, sys, time, threading
-from concurrent.futures import Future, ThreadPoolExecutor
+from concurrent.futures import Future, ThreadPoolExecutor, as_completed
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse, parse_qs
@@ -103,13 +103,24 @@ def playable(url):
     except Exception:
         return False
 
+def _try(vid, fmt):
+    """(url or None, whether yt-dlp itself produced a URL). The URL is only returned if mpv will be able to open it."""
+    r = subprocess.run(["yt-dlp", "-f", fmt, "-g", "--no-playlist", *ytdl_args(), f"https://www.youtube.com/watch?v={vid}"],
+                       capture_output=True, text=True, timeout=90, **NOWIN)
+    url = r.stdout.strip().splitlines()[0] if r.returncode == 0 and r.stdout.strip() else None
+    return (url if url and playable(url) else None), bool(url)
+
 def resolve(vid):
-    for _ in range(4):  # a fresh yt-dlp run usually gets a URL that works
-        r = subprocess.run(["yt-dlp", "-f", "bestaudio", "-g", "--no-playlist", *ytdl_args(), f"https://www.youtube.com/watch?v={vid}"],
-                           capture_output=True, text=True, timeout=90, **NOWIN)
-        url = r.stdout.strip().splitlines()[0] if r.returncode == 0 and r.stdout.strip() else None
-        if url and playable(url): return url
-        if not url: return None  # yt-dlp itself failed (private, region-locked...): don't retry
+    """A stream URL mpv can open, or None. YouTube answers 403 for a changing share of URLs, so: best audio first, and if
+    that one is refused, race a few other formats at once (128k audio, 360p with audio, 48k audio) and take the first that works."""
+    url, got = _try(vid, "bestaudio")
+    if url or not got: return url  # worked, or yt-dlp itself failed (private, region-locked...)
+    for _ in range(3):
+        ex = ThreadPoolExecutor(3)
+        try:
+            for f in as_completed([ex.submit(_try, vid, fmt) for fmt in ("140", "18", "139")]):
+                if f.result()[0]: return f.result()[0]
+        finally: ex.shutdown(wait=False)
     return None
 
 def resolver():
@@ -127,6 +138,7 @@ def resolver():
                 if not f or not f.done(): continue
                 url, it = f.result(), items[app]
                 if not url:
+                    log("dropped (no playable URL):", it["id"], it["title"][:50])
                     del items[app]  # unplayable (private, region-locked...): skip so indexes stay aligned
                     continue
                 opts = {"force-media-title": it["title"]}
@@ -447,7 +459,7 @@ def main():
         r = cfg.get("resume") or {}
         threading.Thread(target=load, args=(cfg["source"], r.get("t", 0), r.get("id", "")), daemon=True).start()
     try:
-        if "--show" in sys.argv: show(); log("window cmd:", window_cmd())
+        if "--show" in sys.argv: show(); log("window cmd:", window_cmd() if not HYPR else "hyprland")
         while not stop.is_set(): stop.wait(1)  # a timeout, so Windows still sees Ctrl+C
     finally:
         st = state()
