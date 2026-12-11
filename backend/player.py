@@ -94,10 +94,23 @@ def entries(src):
         if re.fullmatch(r"[\w-]{11}", p[0]): out.append({"id": p[0], "title": p[1], "artist": "" if p[2] == "NA" else p[2]})
     return out
 
+def playable(url):
+    """YouTube often hands out stream URLs that answer 403; mpv would fail on them and skip the track. Ask for 1 byte first."""
+    import urllib.request
+    try:
+        with urllib.request.urlopen(urllib.request.Request(url, headers={"Range": "bytes=0-0", "User-Agent": "libmpv"}), timeout=8) as r:
+            return r.status in (200, 206)
+    except Exception:
+        return False
+
 def resolve(vid):
-    r = subprocess.run(["yt-dlp", "-f", "bestaudio", "-g", "--no-playlist", *ytdl_args(), f"https://www.youtube.com/watch?v={vid}"],
-                       capture_output=True, text=True, timeout=90, **NOWIN)
-    return r.stdout.strip().splitlines()[0] if r.returncode == 0 and r.stdout.strip() else None
+    for _ in range(4):  # a fresh yt-dlp run usually gets a URL that works
+        r = subprocess.run(["yt-dlp", "-f", "bestaudio", "-g", "--no-playlist", *ytdl_args(), f"https://www.youtube.com/watch?v={vid}"],
+                           capture_output=True, text=True, timeout=90, **NOWIN)
+        url = r.stdout.strip().splitlines()[0] if r.returncode == 0 and r.stdout.strip() else None
+        if url and playable(url): return url
+        if not url: return None  # yt-dlp itself failed (private, region-locked...): don't retry
+    return None
 
 def resolver():
     """Keeps tracks [current .. current+AHEAD] resolved and appended to mpv, in order."""
@@ -161,7 +174,7 @@ def _load(src, start=0, vid=""):
         p = (r.stdout.strip().splitlines() or [""])[0].split("\t") + ["", "", ""]
         if not re.fullmatch(r"[\w-]{11}", p[0]): return
         head, src = {"id": p[0], "title": p[1], "artist": "" if p[2] == "NA" else p[2]}, radio_url(p[0])
-        if p[3].startswith("http"):
+        if p[3].startswith("http") and playable(p[3]):
             f = Future(); f.set_result(p[3]); futs[(q["gen"] + 1, p[0])] = f  # already resolved: no second 7s wait
     cfg["source"] = src; save_cfg()
     if vid and "list=RD" in src: src = radio_url(vid)  # mixes change over time: rebuild one around the saved track
